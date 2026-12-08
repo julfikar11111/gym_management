@@ -13,8 +13,44 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
    $s=$pdo->prepare("INSERT INTO members(user_id,plan_id,phone,join_date,expiry_date) VALUES(?,?,?,?,DATE_ADD(CURDATE(),INTERVAL ? MONTH))");
    $s->execute([$uid,$plan,$phone?:null,date('Y-m-d'),(int)$duration]); $pdo->commit(); flash('Member created successfully.');
   } elseif($action==='update') {
-   $id=(int)$_POST['member_id']; $plan=(int)$_POST['plan_id']; $status=$_POST['status']==='inactive'?'inactive':'active'; $phone=trim($_POST['phone']??'');
-   $s=$pdo->prepare("UPDATE members SET plan_id=?,status=?,phone=? WHERE member_id=?"); $s->execute([$plan,$status,$phone?:null,$id]); flash('Member updated.'); 
+   $id=(int)$_POST['member_id'];
+   $plan=(int)$_POST['plan_id'];
+   $status=$_POST['status']==='inactive'?'inactive':'active';
+   $phone=trim($_POST['phone']??'');
+   $resetExpiry=!empty($_POST['reset_expiry']);
+
+   $curStmt=$pdo->prepare("SELECT plan_id, expiry_date FROM members WHERE member_id=?");
+   $curStmt->execute([$id]);
+   $currentMember=$curStmt->fetch();
+   if(!$currentMember) throw new RuntimeException('Member not found.');
+
+   $planChanged=((int)$currentMember['plan_id'] !== $plan);
+   if($planChanged && !is_admin()) {
+    throw new RuntimeException('Only an admin can change a member plan.');
+   }
+
+   if($planChanged || $resetExpiry) {
+    $pStmt=$pdo->prepare("SELECT duration_months FROM plans WHERE plan_id=?");
+    $pStmt->execute([$plan]);
+    $duration=$pStmt->fetchColumn();
+    if(!$duration) throw new RuntimeException('Select a valid plan.');
+
+    $baseDate=(!$resetExpiry && !empty($currentMember['expiry_date']) && $currentMember['expiry_date'] >= date('Y-m-d'))
+     ? $currentMember['expiry_date']
+     : date('Y-m-d');
+
+    $expStmt=$pdo->prepare("SELECT DATE_ADD(?, INTERVAL ? MONTH)");
+    $expStmt->execute([$baseDate, (int)$duration]);
+    $newExpiry=$expStmt->fetchColumn();
+
+    $s=$pdo->prepare("UPDATE members SET plan_id=?,expiry_date=?,status=?,phone=? WHERE member_id=?");
+    $s->execute([$plan,$newExpiry,$status,$phone?:null,$id]);
+    flash($planChanged ? 'Member plan and expiry date updated.' : 'Member updated and expiry recalculated.');
+   } else {
+    $s=$pdo->prepare("UPDATE members SET status=?,phone=? WHERE member_id=?");
+    $s->execute([$status,$phone?:null,$id]);
+    flash('Member updated.');
+   }
   } elseif($action==='delete' && is_admin()) {
    $id=(int)$_POST['member_id']; $s=$pdo->prepare("SELECT user_id FROM members WHERE member_id=?"); $s->execute([$id]); $uid=$s->fetchColumn();
    if($uid){$s=$pdo->prepare("DELETE FROM users WHERE user_id=?");$s->execute([$uid]);} flash('Member and login account deleted.');
@@ -38,7 +74,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
    $mtId = (int)($_POST['assignment_id'] ?? 0);
    $del = $pdo->prepare("DELETE FROM member_trainers WHERE id=?");
    $del->execute([$mtId]);
-   flash('Trainer removed from member.'); 
+   flash('Trainer removed from member.');
   }
   header('Location: members.php'); exit;
  } catch(Throwable $e) { if($pdo->inTransaction())$pdo->rollBack(); $error=$e instanceof RuntimeException?$e->getMessage():'Could not save member. Check for duplicate email or related records.'; }
@@ -135,7 +171,7 @@ $pageTitle='Members'; require __DIR__.'/includes/header.php';
   <?php endforeach; ?>
  <?php endif; ?>
 </td>
-<td><form method="post" class="inline-form"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="update"><input type="hidden" name="member_id" value="<?= $r['member_id'] ?>"><select name="plan_id"><?php foreach($plans as $p): ?><option value="<?= $p['plan_id'] ?>" <?= $p['plan_id']==$r['plan_id']?'selected':'' ?>><?= e($p['plan_name']) ?></option><?php endforeach; ?></select><select name="status"><option value="active" <?= $r['status']==='active'?'selected':'' ?>>Active</option><option value="inactive" <?= $r['status']==='inactive'?'selected':'' ?>>Inactive</option></select><input name="phone" value="<?= e($r['phone']) ?>" placeholder="Phone"><button class="btn btn-small">Save</button></form></td>
+<td><form method="post" class="inline-form"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="update"><input type="hidden" name="member_id" value="<?= $r['member_id'] ?>"><select name="plan_id" <?= is_admin()?'':'disabled' ?>><?php foreach($plans as $p): ?><option value="<?= $p['plan_id'] ?>" <?= $p['plan_id']==$r['plan_id']?'selected':'' ?>><?= e($p['plan_name']) ?></option><?php endforeach; ?></select><?php if(!is_admin()): ?><input type="hidden" name="plan_id" value="<?= $r['plan_id'] ?>"><?php endif; ?><select name="status"><option value="active" <?= $r['status']==='active'?'selected':'' ?>>Active</option><option value="inactive" <?= $r['status']==='inactive'?'selected':'' ?>>Inactive</option></select><input name="phone" value="<?= e($r['phone']) ?>" placeholder="Phone"><?php if(is_admin()): ?><label style="flex-direction:row;align-items:center;gap:4px;margin:0;font-weight:500;font-size:.75rem;" title="Start new plan duration from today instead of stacking on current expiry"><input type="checkbox" name="reset_expiry" value="1" style="width:auto;">From today</label><?php endif; ?><button class="btn btn-small">Save</button></form></td>
 <?php if(is_admin()): ?><td><form method="post" data-confirm="Delete this member and their user account?"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="member_id" value="<?= $r['member_id'] ?>"><button class="btn btn-danger btn-small">Delete</button></form></td><?php endif; ?></tr><?php endforeach; ?>
 <?php if(!$rows): ?><tr><td colspan="8" class="empty">No members found.</td></tr><?php endif; ?>
 </tbody></table></div></div>
