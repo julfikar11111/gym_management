@@ -20,6 +20,10 @@
         <a href="/gym-management/plans.php">Plans</a>
         <a href="/gym-management/payments.php">Payments</a>
         <a href="/gym-management/attendance.php">Attendance</a>
+        <?php if (is_admin()): ?>
+          <a href="/gym-management/validate-payment.php">Validate Payment</a>
+          <a href="/gym-management/setup.php">Create Admin</a>
+        <?php endif; ?>
       <?php else: ?>
         <a href="/gym-management/my-account.php">My Account</a>
       <?php endif; ?>
