@@ -14,6 +14,22 @@ CREATE TABLE users (
  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS payment_requests (
+  request_id INT AUTO_INCREMENT PRIMARY KEY,
+  member_id INT NOT NULL,
+  plan_id INT NOT NULL,
+  amount DECIMAL(10,2) NOT NULL,
+  method VARCHAR(30) NOT NULL,
+  start_from_today TINYINT(1) NOT NULL DEFAULT 0,
+  status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+  requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  reviewed_at DATETIME NULL,
+  reviewed_by INT NULL,
+  FOREIGN KEY (member_id) REFERENCES members(member_id),
+  FOREIGN KEY (plan_id) REFERENCES plans(plan_id),
+  FOREIGN KEY (reviewed_by) REFERENCES users(user_id)
+);
+
 CREATE TABLE plans (
  plan_id INT AUTO_INCREMENT PRIMARY KEY,
  plan_name VARCHAR(100) NOT NULL UNIQUE,
