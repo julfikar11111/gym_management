@@ -1,11 +1,13 @@
 <?php
 require_once __DIR__.'/includes/auth.php';
 if (current_user()) { header('Location: dashboard.php'); exit; }
+
 $userCount = (int)$pdo->query("SELECT COUNT(*) FROM users")->fetchColumn();
 if ($userCount === 0) {
     header('Location: setup.php');
     exit;
 }
+
 $pageTitle='Welcome';
 require __DIR__.'/includes/header.php';
 ?>

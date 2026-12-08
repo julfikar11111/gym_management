@@ -21,7 +21,7 @@ if (in_array($role,['admin','staff'],true)) {
 <?php } else {
  $stmt=$pdo->prepare("SELECT m.*,p.plan_name,p.price FROM members m JOIN plans p ON m.plan_id=p.plan_id WHERE m.user_id=?"); $stmt->execute([current_user()['user_id']]); $member=$stmt->fetch();
  if($member) {
-  $stmt=$pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM payments WHERE member_id=?"); $stmt->execute([$member['member_id']]); $paid=$stmt->fetchColumn();
+  $stmt=$pdo->prepare("SELECT TotalPayment(?)"); $stmt->execute([$member['member_id']]); $paid=(float)$stmt->fetchColumn();
   $stmt=$pdo->prepare("SELECT COUNT(*) FROM attendance WHERE member_id=?"); $stmt->execute([$member['member_id']]); $visits=$stmt->fetchColumn();
  ?>
  <div class="page-heading"><div><p class="eyebrow">MEMBER PORTAL</p><h1>Hello, <?= e(current_user()['name']) ?>!</h1><p class="muted">Here's your membership summary.</p></div><span class="pill success"><?= e(ucfirst($member['status'])) ?></span></div>

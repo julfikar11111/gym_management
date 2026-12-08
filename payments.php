@@ -3,10 +3,16 @@ require_once __DIR__.'/includes/auth.php'; require_role(['admin','staff']); veri
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
   if(($_POST['action']??'')==='create'){
-   $mid=(int)$_POST['member_id'];$amount=(float)$_POST['amount'];$method=$_POST['method'];
+   $mid=(int)$_POST['member_id'];$amount=(float)$_POST['amount'];$method=$_POST['method'];$note=trim($_POST['note']??'');
    if($amount<=0)throw new RuntimeException('Amount must be greater than zero.');
-   $s=$pdo->prepare("INSERT INTO payments(member_id,amount,payment_date,method,note) VALUES(?,?,CURDATE(),?,?)");
-   $s->execute([$mid,$amount,$method,trim($_POST['note']??'')?:null]);flash('Payment recorded. Trigger log created automatically.');
+   if($note===''){
+    $s=$pdo->prepare("CALL AddPayment(?,?,?)");
+    $s->execute([$mid,$amount,$method]);
+   }else{
+    $s=$pdo->prepare("INSERT INTO payments(member_id,amount,payment_date,method,note) VALUES(?,?,CURDATE(),?,?)");
+    $s->execute([$mid,$amount,$method,$note]);
+   }
+   flash('Payment recorded. Trigger log created automatically.');
   }elseif(($_POST['action']??'')==='delete'&&is_admin()){
    $s=$pdo->prepare("DELETE FROM payments WHERE payment_id=?");$s->execute([(int)$_POST['payment_id']]);flash('Payment deleted.');
   }
